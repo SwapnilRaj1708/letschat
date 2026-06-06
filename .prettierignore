@@ -1,0 +1,12 @@
+node_modules
+dist
+.next
+.turbo
+out
+coverage
+playwright-report
+test-results
+pnpm-lock.yaml
+*.md
+docs/architecture/whatsapp-clone-blueprint.md
+packages/db/prisma/migrations

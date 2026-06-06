@@ -1,0 +1,27 @@
+---
+description: Socket.io realtime conventions (client + ws-server)
+globs: apps/ws-server/**/*.ts,apps/web/src/lib/socket/**/*.ts,apps/web/src/components/providers/SocketProvider.tsx,apps/web/src/hooks/useSocket.ts
+alwaysApply: false
+---
+
+# Socket.io
+
+- **Typed events only.** All events are declared in
+  `packages/types/src/socket-events.ts` (`ClientToServerEvents`,
+  `ServerToClientEvents`). Add the contract there before implementing either side.
+- **Auth:** the browser fetches a short-lived HS256 JWT from `auth.socketToken`
+  (tRPC) and passes it as `handshake.auth.token`. The server verifies it with the
+  shared `SOCKET_SERVER_SECRET` (`auth/verifyToken.ts`). Auth.js JWE session
+  tokens are NOT used here.
+- **Rooms:** use the `rooms` helpers (`rooms.chat(id)`, `rooms.user(id)`) — never
+  hardcode room strings. Verify membership with `isActiveMember` before joining
+  or emitting into a chat room.
+- **Sender reconciliation:** `send_message` replies via its `ack` with the
+  persisted message (echoing `tempId`); broadcast `new_message` to the room with
+  `socket.to(room)` so the sender isn't double-counted.
+- **Delivery/read:** emit `message_status_update` (DELIVERED on fan-out, READ on
+  `mark_read`). The web client advances only the current user's own messages.
+- **Persistence** is always via `@letschat/db` services/Prisma — handlers should
+  stay thin (validate → persist → broadcast).
+- Single connection, room-based routing (no per-feature namespaces). Heartbeats
+  keep presence fresh; presence transitions are multi-tab aware.

@@ -1,0 +1,130 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --radius: 0.5rem;
+
+    /* shadcn semantic tokens (HSL) */
+    --background: 0 0% 100%;
+    --foreground: 200 24% 10%;
+    --card: 0 0% 100%;
+    --card-foreground: 200 24% 10%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 200 24% 10%;
+    --primary: 165 100% 33%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 200 20% 96%;
+    --secondary-foreground: 200 24% 10%;
+    --muted: 200 20% 96%;
+    --muted-foreground: 200 10% 45%;
+    --accent: 200 20% 94%;
+    --accent-foreground: 200 24% 10%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 200 16% 88%;
+    --input: 200 16% 88%;
+    --ring: 165 100% 33%;
+
+    /* WhatsApp surface tokens */
+    --wa-green: #00a884;
+    --wa-green-dark: #008069;
+    --wa-teal: #128c7e;
+    --bubble-out: #d9fdd3;
+    --bubble-in: #ffffff;
+    --bg-sidebar: #ffffff;
+    --bg-panel: #f0f2f5;
+    --chat-bg: #efeae2;
+    --composer-bg: #f0f2f5;
+    --hover-bg: #f5f6f6;
+    --selected-bg: #f0f2f5;
+    --text-primary: #111b21;
+    --text-secondary: #667781;
+    --skeleton-bg: #e9edef;
+  }
+
+  [data-theme="dark"] {
+    --background: 200 24% 10%;
+    --foreground: 180 6% 90%;
+    --card: 200 22% 16%;
+    --card-foreground: 180 6% 90%;
+    --popover: 200 22% 16%;
+    --popover-foreground: 180 6% 90%;
+    --primary: 165 100% 33%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 200 18% 20%;
+    --secondary-foreground: 180 6% 90%;
+    --muted: 200 18% 20%;
+    --muted-foreground: 200 8% 60%;
+    --accent: 197 23% 23%;
+    --accent-foreground: 180 6% 90%;
+    --destructive: 0 62% 50%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 200 18% 24%;
+    --input: 200 18% 24%;
+    --ring: 165 100% 33%;
+
+    --bubble-out: #005c4b;
+    --bubble-in: #202c33;
+    --bg-sidebar: #111b21;
+    --bg-panel: #202c33;
+    --chat-bg: #0b141a;
+    --composer-bg: #202c33;
+    --hover-bg: #202c33;
+    --selected-bg: #2a3942;
+    --text-primary: #e9edef;
+    --text-secondary: #8696a0;
+    --skeleton-bg: #2a3942;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html,
+  body {
+    height: 100%;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings:
+      "rlig" 1,
+      "calt" 1;
+  }
+
+  /* WhatsApp chat background pattern surface. */
+  .chat-pattern {
+    background-color: var(--chat-bg);
+    background-image: radial-gradient(rgba(0, 0, 0, 0.04) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+
+  /* Thin, theme-aware scrollbars. */
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.4) transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--muted-foreground) / 0.35);
+    border-radius: 9999px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

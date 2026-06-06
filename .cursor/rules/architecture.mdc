@@ -1,0 +1,46 @@
+---
+description: LetsChat monorepo architecture, boundaries, and data-flow conventions
+alwaysApply: true
+---
+
+# LetsChat architecture
+
+A WhatsApp-style realtime chat built as a Turborepo + pnpm monorepo.
+
+## Layout
+
+- `apps/web` — Next.js 16 (App Router, RSC). UI, tRPC API (`/api/trpc`), Auth.js v5.
+- `apps/ws-server` — standalone Express + Socket.io realtime server.
+- `packages/db` — Prisma schema, client singleton, and shared write services/mappers.
+- `packages/types` — framework-agnostic enums, wire DTOs, and Socket.io event contracts.
+- `packages/validations` — Zod schemas shared by client and server.
+
+## Hard rules
+
+- **Single source of truth for data shapes.** Message/chat payloads flow through
+  `packages/types` (`WireMessage`, event interfaces) and are produced by
+  `toWireMessage` in `packages/db`. Never hand-roll a parallel message shape.
+- **Two write paths, one implementation.** Message creation and read receipts go
+  through `createChatMessage` / `markChatRead` in `@letschat/db`. Both tRPC and
+  the socket server call these — do not duplicate the logic.
+- **Persistent vs ephemeral.** PostgreSQL holds durable data; Redis holds
+  ephemeral presence/typing and powers the multi-node Socket.io adapter.
+- **Realtime first, HTTP fallback.** The browser sends messages over Socket.io
+  with an ack; tRPC `messages.send` is the fallback when the socket is down.
+- **No circular deps.** `apps/*` depend on `packages/*`, never the reverse.
+  `packages/db` may depend on `packages/types`, not the other way around.
+
+## Data flow (sending a message)
+
+1. `useSendMessage` inserts an optimistic `WireMessage` (`deliveryState: "sending"`).
+2. It emits `send_message` over Socket.io; the server persists via
+   `createChatMessage` and acks with the reconciled message.
+3. The server broadcasts `new_message` to the rest of the chat room.
+4. `markChatRead` + `message_status_update` drive delivery/read ticks.
+
+## When extending
+
+- New realtime event → add it to `packages/types/src/socket-events.ts` first,
+  then implement on both ends against that contract.
+- New persisted entity → edit `packages/db/prisma/schema.prisma`, then expose
+  access through a service or mapper, not ad-hoc queries in the UI layer.

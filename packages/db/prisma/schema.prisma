@@ -1,0 +1,374 @@
+// LetsChat — Prisma schema (single source of truth for the data model).
+// Owned by the shared @letschat/db package so apps/web (tRPC) and
+// apps/ws-server (Socket.io) consume the exact same client and types.
+//
+// Index sort syntax follows Prisma's `field(sort: Desc)` form. The raw SQL
+// in the blueprint (`createdAt DESC`) is not valid Prisma DSL.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL") // Direct connection for migrations (Neon/Prisma Postgres)
+}
+
+// ─────────────────────────────────────────────────────────
+// USERS
+// ─────────────────────────────────────────────────────────
+model User {
+  id          String  @id @default(cuid())
+  email       String  @unique
+  name        String
+  username    String? @unique
+  avatarUrl   String?
+  about       String? @default("Hey there! I am using LetsChat.")
+  phoneNumber String? @unique
+
+  // Credentials auth (null for OAuth-only accounts). Stored as a bcrypt hash.
+  passwordHash String?
+
+  // Presence
+  lastSeenAt DateTime?
+  isOnline   Boolean   @default(false) // Soft cache — source of truth is Redis
+
+  // Privacy settings
+  lastSeenVisibility  VisibilitySetting @default(EVERYONE)
+  profilePhotoVisible VisibilitySetting @default(EVERYONE)
+  aboutVisible        VisibilitySetting @default(EVERYONE)
+
+  // Soft delete
+  deletedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  accounts          Account[]
+  sessions          Session[]
+  chatMemberships   ChatMember[]
+  sentMessages      Message[]          @relation("MessageSender")
+  messageStatuses   MessageStatus[]
+  reactions         Reaction[]
+  notifications     Notification[]
+  pushSubscriptions PushSubscription[]
+
+  @@index([email])
+  @@index([username])
+  @@index([lastSeenAt])
+}
+
+enum VisibilitySetting {
+  EVERYONE
+  CONTACTS
+  NOBODY
+}
+
+// ─────────────────────────────────────────────────────────
+// AUTH (Auth.js / NextAuth compatible)
+// ─────────────────────────────────────────────────────────
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ─────────────────────────────────────────────────────────
+// CHATS
+// ─────────────────────────────────────────────────────────
+model Chat {
+  id   String   @id @default(cuid())
+  type ChatType @default(DIRECT)
+
+  // Group chat fields (null for direct chats)
+  name        String?
+  description String?
+  avatarUrl   String?
+
+  // Last message cache (denormalized for sidebar list performance)
+  lastMessageId      String?   @unique
+  lastMessageAt      DateTime?
+  lastMessagePreview String? // truncated text or "📷 Photo"
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  // Relations
+  members     ChatMember[]
+  messages    Message[]    @relation("ChatMessages")
+  lastMessage Message?     @relation("LastMessage", fields: [lastMessageId], references: [id])
+
+  @@index([lastMessageAt(sort: Desc)]) // For sidebar ordering
+  @@index([type])
+}
+
+enum ChatType {
+  DIRECT
+  GROUP
+}
+
+model ChatMember {
+  id     String @id @default(cuid())
+  chatId String
+  userId String
+
+  role MemberRole @default(MEMBER)
+
+  // Unread count (denormalized — incremented on new message, reset on read)
+  unreadCount   Int       @default(0)
+  lastReadAt    DateTime?
+  lastReadMsgId String?
+
+  // Chat-specific settings
+  isMuted    Boolean   @default(false)
+  muteUntil  DateTime?
+  isPinned   Boolean   @default(false)
+  pinnedAt   DateTime?
+  isArchived Boolean   @default(false)
+
+  // When user joined (for group message history access)
+  joinedAt DateTime  @default(now())
+  leftAt   DateTime?
+
+  chat Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([chatId, userId])
+  @@index([userId, isPinned, isArchived, lastReadAt]) // Sidebar query optimization
+  @@index([chatId])
+}
+
+enum MemberRole {
+  MEMBER
+  ADMIN
+  OWNER
+}
+
+// ─────────────────────────────────────────────────────────
+// MESSAGES
+// ─────────────────────────────────────────────────────────
+model Message {
+  id       String      @id @default(cuid())
+  chatId   String
+  senderId String
+  type     MessageType @default(TEXT)
+  content  String?     @db.Text // Text content or caption for media
+
+  // Reply threading
+  replyToId String?
+  replyTo   Message?  @relation("ReplyTo", fields: [replyToId], references: [id])
+  replies   Message[] @relation("ReplyTo")
+
+  // Forwarded from
+  forwardedFromId     String?
+  forwardedFromChatId String?
+
+  // Edit history
+  isEdited      Boolean   @default(false)
+  editedAt      DateTime?
+  editedContent String?   @db.Text
+
+  // Soft delete
+  deletedAt     DateTime?
+  deletedForAll Boolean   @default(false)
+
+  // System messages ("Alice added Bob", "Chat created")
+  isSystem     Boolean @default(false)
+  systemAction String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Full-text search vector (auto-populated via trigger — see prisma/sql)
+  searchVector Unsupported("tsvector")?
+
+  // Relations
+  chat        Chat            @relation("ChatMessages", fields: [chatId], references: [id])
+  sender      User            @relation("MessageSender", fields: [senderId], references: [id])
+  attachments Attachment[]
+  statuses    MessageStatus[]
+  reactions   Reaction[]
+  chatAsLast  Chat?           @relation("LastMessage")
+
+  @@index([chatId, createdAt(sort: Desc)]) // Message list query
+  @@index([senderId])
+  @@index([chatId, senderId, createdAt]) // Delivery status queries
+  @@index([searchVector], type: Gin) // GIN index for tsvector full-text search
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  VIDEO
+  AUDIO
+  DOCUMENT
+  STICKER
+  LOCATION
+  CONTACT_CARD
+  SYSTEM
+}
+
+// ─────────────────────────────────────────────────────────
+// MESSAGE STATUS (Delivery / Read receipts)
+// ─────────────────────────────────────────────────────────
+model MessageStatus {
+  id        String @id @default(cuid())
+  messageId String
+  userId    String // The recipient
+
+  status      DeliveryStatus @default(DELIVERED)
+  deliveredAt DateTime?
+  readAt      DateTime?
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId])
+  @@index([messageId])
+  @@index([userId, status]) // "How many unread for this user" queries
+}
+
+enum DeliveryStatus {
+  SENT // Server received
+  DELIVERED // Client device received
+  READ // User opened and saw it
+}
+
+// ─────────────────────────────────────────────────────────
+// ATTACHMENTS
+// ─────────────────────────────────────────────────────────
+model Attachment {
+  id        String         @id @default(cuid())
+  messageId String
+  type      AttachmentType
+  url       String // CDN URL
+  key       String // Storage key (for deletion)
+
+  // File metadata
+  filename String?
+  mimeType String
+  size     Int // bytes
+
+  // Image/video specific
+  width        Int?
+  height       Int?
+  duration     Int? // seconds (audio/video)
+  thumbnailUrl String? // Video thumbnail
+  blurhash     String? // Blur placeholder
+
+  createdAt DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+}
+
+enum AttachmentType {
+  IMAGE
+  VIDEO
+  AUDIO
+  DOCUMENT
+  STICKER
+}
+
+// ─────────────────────────────────────────────────────────
+// REACTIONS
+// ─────────────────────────────────────────────────────────
+model Reaction {
+  id        String @id @default(cuid())
+  messageId String
+  userId    String
+  emoji     String // Unicode emoji character
+
+  createdAt DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId, emoji]) // One of each emoji per user per message
+  @@index([messageId])
+}
+
+// ─────────────────────────────────────────────────────────
+// NOTIFICATIONS
+// ─────────────────────────────────────────────────────────
+model Notification {
+  id   String           @id @default(cuid())
+  userId String
+  type NotificationType
+
+  // Polymorphic reference
+  chatId    String?
+  messageId String?
+  actorId   String? // Who triggered the notification
+
+  content String?
+  isRead  Boolean   @default(false)
+  readAt  DateTime?
+
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt(sort: Desc)])
+}
+
+enum NotificationType {
+  NEW_MESSAGE
+  GROUP_INVITE
+  MENTION
+  REACTION
+}
+
+// ─────────────────────────────────────────────────────────
+// PUSH NOTIFICATION SUBSCRIPTIONS
+// ─────────────────────────────────────────────────────────
+model PushSubscription {
+  id       String @id @default(cuid())
+  userId   String
+  endpoint String @unique
+  p256dh   String
+  auth     String
+
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}

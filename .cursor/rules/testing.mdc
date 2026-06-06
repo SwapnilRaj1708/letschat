@@ -1,0 +1,23 @@
+---
+description: Testing conventions (Vitest, React Testing Library, Playwright)
+globs: apps/web/tests/**,**/*.test.ts,**/*.test.tsx,**/*.spec.ts
+alwaysApply: false
+---
+
+# Testing
+
+- **Unit/component:** Vitest + React Testing Library, jsdom environment. Files
+  live in `apps/web/tests/unit` (or colocated `*.test.ts(x)`), config in
+  `vitest.config.ts`, matchers from `@testing-library/jest-dom`.
+- **Prefer pure functions** for core logic (`message-grouping`, `query-utils`,
+  `utils`) and test them directly — they are intentionally side-effect free.
+- **Component tests** query by role/text (`getByRole`, `getByText`), not test ids.
+  Assert behaviour and accessibility (link `target`/`rel`, labels), not markup.
+- **No network/DB in unit tests.** Build fixtures with the `makeMessage` factory;
+  mock tRPC/socket boundaries rather than hitting real services.
+- **E2E:** Playwright specs in `apps/web/tests/e2e`. The config boots `pnpm dev`;
+  set `PLAYWRIGHT_NO_SERVER=1` to reuse a running instance. Run
+  `pnpm exec playwright install` once to get browsers.
+- Keep tests deterministic: fixed timestamps/ids, no reliance on wall-clock or
+  ordering of parallel async.
+- Run `pnpm test` (Vitest) and `pnpm --filter web test:e2e` (Playwright) locally.

@@ -1,0 +1,26 @@
+---
+description: tRPC router, procedure, and validation conventions
+globs: apps/web/src/server/**/*.ts,apps/web/src/lib/trpc/**/*.ts
+alwaysApply: false
+---
+
+# tRPC
+
+- **Procedure tiers** (see `server/trpc/middleware.ts`):
+  - `publicProcedure` — unauthenticated (e.g. `auth.register`).
+  - `protectedProcedure` — requires a session; applies rate limiting.
+  - `chatProcedure` — `protectedProcedure` + verifies chat membership; the
+    resolved membership is on `ctx.chatMember`.
+- **Always validate input with Zod** from `@letschat/validations`. Don't inline
+  ad-hoc schemas when a shared one exists; add new shared schemas there.
+- **Context** (`server/trpc/context.ts`) exposes `prisma`, `session`, `headers`.
+  Read the user as `ctx.session.user.id` inside protected procedures.
+- **Mutations that change a chat's last message or unread state** must go through
+  `@letschat/db` services (`createChatMessage`, `markChatRead`) — never write
+  those denormalized fields directly.
+- **Errors:** throw `TRPCError` with a correct `code` (`UNAUTHORIZED`,
+  `FORBIDDEN`, `NOT_FOUND`, `BAD_REQUEST`, `TOO_MANY_REQUESTS`).
+- **Output:** return `WireMessage` via `toWireMessage` for anything message-shaped
+  so the HTTP and socket tiers stay byte-identical.
+- Register new routers in `server/trpc/router/_app.ts`. Keep `superjson` as the
+  transformer on both client and server.

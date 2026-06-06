@@ -1,0 +1,27 @@
+---
+description: Prisma schema and database access conventions
+globs: packages/db/**/*.ts,packages/db/prisma/**
+alwaysApply: false
+---
+
+# Prisma & database
+
+- **Schema** lives in `packages/db/prisma/schema.prisma` (PostgreSQL). It is the
+  single source of truth; mirror any new enum into
+  `packages/types/src/common.ts` so shared code stays Prisma-free.
+- **Client:** import the singleton `prisma` from `@letschat/db` (never
+  `new PrismaClient()` in app code — it exhausts connections in dev).
+- **Reads of messages** use the shared `messageInclude` and map with
+  `toWireMessage` so relations and delivery state are consistent.
+- **Writes** that touch messages/unread/last-message go through
+  `createChatMessage` / `markChatRead` (transactional). Add new multi-step write
+  logic as a service in `packages/db/src/services`, not in routers.
+- **Indexes:** use Prisma DSL sort syntax — `@@index([lastMessageAt(sort: Desc)])`,
+  not raw SQL `DESC`.
+- **Full-text search:** `Message.searchVector` is an `Unsupported("tsvector")`
+  column maintained by the trigger in `prisma/sql/0001_fulltext_search.sql`.
+  Run it via `pnpm --filter @letschat/db db:fts` after `db push`. Query it with
+  `prisma.$queryRaw` + `Prisma.sql`.
+- **Migrations:** `db push` for local iteration; create real migrations before
+  shipping. Never edit the generated client.
+- After schema changes: `pnpm --filter @letschat/db db:generate`.

@@ -1,0 +1,28 @@
+---
+description: React / Next.js App Router conventions for apps/web
+globs: apps/web/**/*.tsx
+alwaysApply: false
+---
+
+# React & Next.js (App Router)
+
+- **Server Components by default.** Only add `"use client"` when a component uses
+  hooks, browser APIs, or event handlers. Keep client boundaries as low in the
+  tree as possible.
+- **Data fetching:** client components use tRPC React Query hooks
+  (`trpc.*.useQuery/useMutation`); server components/route handlers use the
+  server caller or `auth()` directly.
+- **State:** ephemeral UI state in Zustand stores (`src/stores`); server state in
+  React Query. Never mirror server data into Zustand.
+- **Realtime cache writes** go through helpers in `src/lib/query-utils.ts` via
+  `utils.messages.list.setInfiniteData(...)`. Keep the messages query input as
+  `{ chatId, limit: MESSAGES_PAGE_SIZE }` everywhere so cache targeting matches.
+- **Components:** one component per file, named export, colocated by feature
+  (`components/chat`, `components/sidebar`, `components/composer`). Primitives
+  live in `components/ui` (shadcn style) and use `cn()` for class merging.
+- **Hooks:** prefix with `use`, return stable references (`useCallback`/`useMemo`),
+  and clean up listeners/timers in effects.
+- **Accessibility:** every icon-only control has an `aria-label`; dialogs include
+  a (possibly `sr-only`) title.
+- **Never** use `dangerouslySetInnerHTML`. Render user text via
+  `parseMessageSegments` / `MessageContent`.
