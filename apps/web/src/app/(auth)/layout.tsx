@@ -1,11 +1,6 @@
-import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import { auth } from "@/lib/auth";
 
 export default async function AuthLayout({ children }: { children: ReactNode }) {
-  const session = await auth();
-  if (session?.user) redirect("/");
-
   return (
     <div className="bg-muted/30 flex min-h-dvh items-center justify-center p-4">
       <div className="bg-card w-full max-w-sm rounded-2xl border p-6 shadow-sm sm:p-8">

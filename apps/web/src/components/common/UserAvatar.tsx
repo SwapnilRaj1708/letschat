@@ -3,6 +3,7 @@ import { cn, getInitials } from "@/lib/utils";
 import { PresenceDot } from "./PresenceDot";
 
 const SIZE_CLASS = {
+  xs: "size-[28px]",
   sm: "size-9",
   md: "size-10",
   lg: "size-12",
