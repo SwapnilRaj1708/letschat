@@ -20,7 +20,7 @@ export function SidebarHeader() {
   const [dialogOpen, setDialogOpen] = useState(false);
 
   return (
-    <header className="bg-card flex h-16 shrink-0 items-center justify-between gap-2 border-b px-3">
+    <header className="flex h-16 shrink-0 items-center justify-between gap-2 border-b px-3">
       <div className="flex min-w-0 items-center gap-2">
         <UserAvatar name={user?.name ?? "Me"} src={user?.image} size="sm" />
         <span className="truncate font-semibold">LetsChat</span>

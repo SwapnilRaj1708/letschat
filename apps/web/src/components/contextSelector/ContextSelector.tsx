@@ -55,7 +55,7 @@ export const ContextSelector = () => {
   const activeContext = CONTEXT_ITEMS[0];
 
   return (
-    <div className="box-content flex flex-col items-center justify-between gap-1 border-r p-3">
+    <div className="bg-muted box-content flex flex-col items-center justify-between gap-1 border-r p-3">
       <div className="flex flex-col items-center gap-1">
         {CONTEXT_ITEMS.slice(0, 4).map((item) => (
           <Tooltip key={item.value}>
